@@ -43,7 +43,7 @@ const BOOKING_HEADERS = ['ID', 'Created', 'Proposed by', 'With', 'Date', 'Time',
    POST …/exec  body: {"fn": "...", "args": [...]}  (sent as text/plain to avoid CORS preflight) */
 
 const API = { getData: getData, createBooking: createBooking, confirmBooking: confirmBooking, cancelBooking: cancelBooking,
-              whoAmI: whoAmI, signIn: signIn, requestLink: requestLink, uploadPhoto: uploadPhoto, getNow: getNow, setFreeNow: setFreeNow, setRoomShare: setRoomShare,
+              whoAmI: whoAmI, signIn: signIn, requestLink: requestLink, uploadPhoto: uploadPhoto, getNow: getNow, setFreeNow: setFreeNow, setRoomShare: setRoomShare, previewMail: previewMail,
               setTimeZone: setTimeZone, setLanguage: setLanguage, leave: leave, setDigest: setDigest, status: status,
               getFeedback: getFeedback, addFeedback: addFeedback, deleteFeedback: deleteFeedback,
               getResources: getResources, addResource: addResource, deleteResource: deleteResource,
@@ -564,15 +564,32 @@ function notifyRoom_(me) {
   people.forEach(function (p) {
     if (!p.email || key_(p.name) === key_(me.name) || optOut[p.name]) return;
     if (MailApp.getRemainingDailyQuota() <= CONFIG.DIGEST_RESERVE) return;
-    const lang = ROOM_MAIL[langs[p.name]] ? langs[p.name] : 'it', m = ROOM_MAIL[lang], t = MAIL[lang];
-    const v = { name: me.name, first: first };
-    const url = personalUrl_(p.name);
-    const box = '<p style="margin:0 0 18px;font-size:15px;line-height:1.5">' + esc_(m.action(v)) + '</p>';
-    const html = mailFrame_(m.lead(v), box, url, m.button, t.footer);
-    const text = [m.lead(v), '', m.action(v), '', url, '', '—', t.footer].join('\n');
-    try { if (sendLogged_('room', p.name, p.email, m.subject(v), text, replyOpts_(html, me.email || ''), '')) count++; } catch (e) { /* logged */ }
+    if (roomMail_(me, p, langs[p.name], '')) count++;
   });
   return count;
+}
+
+function roomMail_(me, p, lang, prefix) {
+  lang = ROOM_MAIL[lang] ? lang : 'it';
+  const m = ROOM_MAIL[lang], t = MAIL[lang];
+  const v = { name: me.name, first: String(me.name).split(/\s+/)[0] };
+  const url = personalUrl_(p.name);
+  const box = '<p style="margin:0 0 18px;font-size:15px;line-height:1.5">' + esc_(m.action(v)) + '</p>';
+  const html = mailFrame_(m.lead(v), box, url, m.button, t.footer);
+  const text = [m.lead(v), '', m.action(v), '', url, '', '—', t.footer].join('\n');
+  try { return sendLogged_('room', p.name, p.email, (prefix || '') + m.subject(v), text, replyOpts_(html, me.email || ''), ''); } catch (e) { return false; }
+}
+
+/* Preview of an email, sent only to the owner of the script (never to students): previewMail('room') */
+function previewMail(type) {
+  const owner = key_(Session.getEffectiveUser().getEmail());
+  const me = readPeople_().find(function (p) { return key_(p.email) === owner; });
+  if (!me) throw new Error('ERR_NOT_YOU');
+  const cache = CacheService.getScriptCache();
+  if (cache.get('preview_' + type)) throw new Error('ERR_REMINDED_RECENTLY');
+  cache.put('preview_' + type, '1', 60);
+  if (type === 'room') return { sent: !!roomMail_(me, me, readLangs_()[me.name], '[Prova] ') };
+  throw new Error('ERR_BAD_REQUEST');
 }
 
 /* ---------- Who is connected ----------
