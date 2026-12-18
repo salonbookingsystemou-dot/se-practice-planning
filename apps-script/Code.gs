@@ -544,12 +544,14 @@ function setRoomShare(k, on) {
 const ROOM_MAIL = {
   it: { subject: function (v) { return v.first + ' cerca qualcuno con cui condividere la camera in hotel'; },
         lead: function (v) { return v.name + ' è disponibile a condividere la camera in hotel per il prossimo modulo in presenza.'; },
-        action: function (v) { return 'Se ti interessa, rispondi a questa email: arriva direttamente a ' + v.first + '.'; },
-        button: 'Apri l\'app' },
+        action: function (v) { return 'Ti interessa? Scrivi a ' + v.first + ' per mettervi d\'accordo: puoi anche semplicemente rispondere a questa email.'; },
+        button: function (v) { return 'Scrivi a ' + v.first; }, mailSubject: 'Camera in hotel per il prossimo modulo SE',
+        app: 'Vedi la sua scheda nell\'app' },
   en: { subject: function (v) { return v.first + ' is looking for someone to share a hotel room with'; },
         lead: function (v) { return v.name + ' is available to share a hotel room for the next in-person module.'; },
-        action: function (v) { return 'If you are interested, reply to this email: it goes straight to ' + v.first + '.'; },
-        button: 'Open the app' },
+        action: function (v) { return 'Interested? Write to ' + v.first + ' to arrange it: you can also simply reply to this email.'; },
+        button: function (v) { return 'Write to ' + v.first; }, mailSubject: 'Hotel room for the next SE module',
+        app: 'See their card in the app' },
 };
 
 function notifyRoom_(me) {
@@ -573,10 +575,13 @@ function roomMail_(me, p, lang, prefix) {
   lang = ROOM_MAIL[lang] ? lang : 'it';
   const m = ROOM_MAIL[lang], t = MAIL[lang];
   const v = { name: me.name, first: String(me.name).split(/\s+/)[0] };
-  const url = personalUrl_(p.name);
+  const app = personalUrl_(p.name);
+  // the button writes straight to the person; without an email address, it opens the app
+  const url = me.email ? 'mailto:' + me.email + '?subject=' + encodeURIComponent(m.mailSubject) : app;
   const box = '<p style="margin:0 0 18px;font-size:15px;line-height:1.5">' + esc_(m.action(v)) + '</p>';
-  const html = mailFrame_(m.lead(v), box, url, m.button, t.footer);
-  const text = [m.lead(v), '', m.action(v), '', url, '', '—', t.footer].join('\n');
+  const html = mailFrame_(m.lead(v), box, url, me.email ? m.button(v) : t.button || m.app, t.footer)
+    .replace('</a>', '</a><p style="margin:16px 0 0;font-size:13px"><a href="' + esc_(app) + '" style="color:#6C1D45">' + esc_(m.app) + '</a></p>');
+  const text = [m.lead(v), '', m.action(v), '', me.email ? m.button(v) + ': ' + me.email : '', m.app + ': ' + app, '', '—', t.footer].join('\n');
   try { return sendLogged_('room', p.name, p.email, (prefix || '') + m.subject(v), text, replyOpts_(html, me.email || ''), ''); } catch (e) { return false; }
 }
 
@@ -1447,9 +1452,10 @@ function mailFrame_(lead, inner, url, button, footer) {
     inner +
     '<a href="' + esc_(url) + '" style="display:inline-block;background:#6C1D45;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:12px">' + esc_(button) + '</a>' +
     // some mail apps don't make the button clickable: the address as plain text too
+    (/^mailto:/i.test(url) ? '' :
     '<p style="margin:18px 0 0;font-size:13px;color:#6E686B;line-height:1.5">' +
     (footer === MAIL.en.footer ? 'If the button doesn\'t work, copy this address into your browser:' : 'Se il bottone non funziona, copia questo indirizzo nel browser:') +
-    '<br><a href="' + esc_(url) + '" style="color:#6C1D45;word-break:break-all">' + esc_(url) + '</a></p>' +
+    '<br><a href="' + esc_(url) + '" style="color:#6C1D45;word-break:break-all">' + esc_(url) + '</a></p>') +
     '</div><p style="max-width:520px;margin:16px auto 0;font-size:12px;color:#6E686B;text-align:center">' + esc_(footer) + '</p></div>';
 }
 
