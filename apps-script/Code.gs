@@ -580,14 +580,12 @@ function roomMail_(me, p, lang, prefix) {
   try { return sendLogged_('room', p.name, p.email, (prefix || '') + m.subject(v), text, replyOpts_(html, me.email || ''), ''); } catch (e) { return false; }
 }
 
-/* Preview of an email, sent only to the owner of the script (never to students): previewMail('room') */
-function previewMail(type) {
-  const owner = key_(Session.getEffectiveUser().getEmail());
-  const me = readPeople_().find(function (p) { return key_(p.email) === owner; });
-  if (!me) throw new Error('ERR_NOT_YOU');
+/* Preview of an email, sent only to whoever asks for it, from their own signed-in app: ?preview=room */
+function previewMail(type, k) {
+  const me = actor_(k);
   const cache = CacheService.getScriptCache();
-  if (cache.get('preview_' + type)) throw new Error('ERR_REMINDED_RECENTLY');
-  cache.put('preview_' + type, '1', 60);
+  if (cache.get('preview_' + type + '_' + personKey_(me.name))) throw new Error('ERR_REMINDED_RECENTLY');
+  cache.put('preview_' + type + '_' + personKey_(me.name), '1', 60);
   if (type === 'room') return { sent: !!roomMail_(me, me, readLangs_()[me.name], '[Prova] ') };
   throw new Error('ERR_BAD_REQUEST');
 }

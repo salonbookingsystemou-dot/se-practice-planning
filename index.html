@@ -605,6 +605,7 @@ const STR = {
     busyMeet: 'Creo l\'evento e il link Google Meet…',
     proposeNow: 'Proponi adesso', signInToPropose: 'Accedi per proporre',
     nowNeedsLogin: 'Chi è libero adesso lo vedono solo i compagni che hanno fatto l\'accesso.', freeOnToast: (t) => `Gli altri ti vedono libero/a fino alle ${t}.`, freeOffToast: 'Non risulti più libero/a.',
+    previewSent: 'Email di prova inviata al tuo indirizzo.',
     roomSwitch: 'Disponibile a condividere la camera in hotel', roomBadge: 'Disponibile a condividere la camera in hotel per il prossimo modulo in presenza',
     roomOnToast: (n) => `Fatto: abbiamo avvisato via email ${n} compagni. Chi è interessato ti risponde direttamente.`,
     roomOnToastQuiet: 'Fatto: sulla tua scheda ora compare l\'icona della camera.', roomOffToast: 'Non risulti più disponibile per la camera.',
@@ -732,6 +733,7 @@ const STR = {
     busyMeet: 'Creating the event and the Google Meet link…',
     proposeNow: 'Propose now', signInToPropose: 'Sign in to propose',
     nowNeedsLogin: 'Only signed-in classmates can see who is free right now.', freeOnToast: (t) => `Others see you as free until ${t}.`, freeOffToast: 'You no longer show as free.',
+    previewSent: 'Test email sent to your address.',
     roomSwitch: 'Available to share a hotel room', roomBadge: 'Available to share a hotel room for the next in-person module',
     roomOnToast: (n) => `Done: we emailed ${n} classmates. Anyone interested will reply to you directly.`,
     roomOnToastQuiet: 'Done: your card now shows the room icon.', roomOffToast: 'You no longer show as available for a room.',
@@ -1867,6 +1869,16 @@ const linkLogin = new URLSearchParams(location.search).has('me');
 if (cached) { apply(cached); setRefreshing(true); } else if (myKey() || linkLogin) renderLoading(); else render();
 const slowTimer = cached ? 0 : setTimeout(() => { const el = $('loading-text'); if (el) el.textContent = T().loadingSlow; }, 4000);
 recognise();
+// ?preview=room: email preview sent only to me (to see what the group receives)
+(() => {
+  const type = new URLSearchParams(location.search).get('preview');
+  if (!type || USE_SAMPLE) return;
+  const go = async () => {
+    if (!myKey()) return setTimeout(go, 1500);
+    try { await call('previewMail', type, myKey()); toast(T().previewSent); } catch (err) { toast(errMsg(err)); }
+  };
+  go();
+})();
 const startKey = myKey();
 call('getData', startKey).then(data => {
   if (startKey !== myKey()) return;   // signed in meanwhile (personal link): that sign-in loads its own data
