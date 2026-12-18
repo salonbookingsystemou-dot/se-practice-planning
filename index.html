@@ -277,6 +277,13 @@
   @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
   .free-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); }
   .free-row.on { background: var(--ochre-soft); }
+  .room-row { margin-top: 8px; }
+  .room-row.on { background: var(--accent-soft); }
+  .room-row .switch { gap: 8px; }
+  .beds { width: 26px; height: 16px; flex-shrink: 0; vertical-align: middle; }
+  .room-badge { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-left: 4px;
+    width: 34px; height: 26px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); }
+  .room-badge .beds { width: 24px; height: 15px; }
   .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; font-size: 14px; }
   .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .switch .track { width: 42px; height: 24px; border-radius: 99px; background: var(--faint); position: relative; transition: background .15s; flex-shrink: 0; }
@@ -598,6 +605,9 @@ const STR = {
     busyMeet: 'Creo l\'evento e il link Google Meet…',
     proposeNow: 'Proponi adesso', signInToPropose: 'Accedi per proporre',
     nowNeedsLogin: 'Chi è libero adesso lo vedono solo i compagni che hanno fatto l\'accesso.', freeOnToast: (t) => `Gli altri ti vedono libero/a fino alle ${t}.`, freeOffToast: 'Non risulti più libero/a.',
+    roomSwitch: 'Disponibile a condividere la camera in hotel', roomBadge: 'Disponibile a condividere la camera in hotel per il prossimo modulo in presenza',
+    roomOnToast: (n) => `Fatto: abbiamo avvisato via email ${n} compagni. Chi è interessato ti risponde direttamente.`,
+    roomOnToastQuiet: 'Fatto: sulla tua scheda ora compare l\'icona della camera.', roomOffToast: 'Non risulti più disponibile per la camera.',
     noFreeNow: 'In questo momento nessuno si è segnato come libero.',
     loginEyebrow: 'Accesso', loginTitle: 'Entra nell\'app', signIn: 'Accedi', signOut: 'Esci', hello: (n) => `Ciao, ${n}`,
     loginText: 'Accedi con l\'account Google che hai usato nel modulo: l\'app ti riconoscerà da sola anche le prossime volte.',
@@ -722,6 +732,9 @@ const STR = {
     busyMeet: 'Creating the event and the Google Meet link…',
     proposeNow: 'Propose now', signInToPropose: 'Sign in to propose',
     nowNeedsLogin: 'Only signed-in classmates can see who is free right now.', freeOnToast: (t) => `Others see you as free until ${t}.`, freeOffToast: 'You no longer show as free.',
+    roomSwitch: 'Available to share a hotel room', roomBadge: 'Available to share a hotel room for the next in-person module',
+    roomOnToast: (n) => `Done: we emailed ${n} classmates. Anyone interested will reply to you directly.`,
+    roomOnToastQuiet: 'Done: your card now shows the room icon.', roomOffToast: 'You no longer show as available for a room.',
     noFreeNow: 'Nobody has marked themselves as free right now.',
     loginEyebrow: 'Sign in', loginTitle: 'Enter the app', signIn: 'Sign in', signOut: 'Sign out', hello: (n) => `Hi, ${n}`,
     loginText: 'Sign in with the Google account you used in the form: the app will recognise you by itself next time.',
@@ -1105,13 +1118,16 @@ function renderPeople() {
           const wrapped = `<span class="av-wrap">${av}${dot}</span>`;
           return isMe ? `<button type="button" class="avatar-btn" data-photo="1" aria-label="${esc(t.phTitle)}">${wrapped}</button>` : wrapped;
         })()}
-        <div class="who-text"><h3>${esc(tag(p.name) && p.region ? baseName(p.name) : p.name)}${isMe ? ` <span class="badge">${esc(t.you)}</span>` : ''}${isMe && !p.photo ? ` <button type="button" class="add-photo" data-photo="1">${esc(t.addPhoto)}</button>` : ''}</h3><p>${esc(p.region || '—')}</p></div>
+        <div class="who-text"><h3>${esc(tag(p.name) && p.region ? baseName(p.name) : p.name)}${p.room ? ` <span class="room-badge" title="${esc(t.roomBadge)}" aria-label="${esc(t.roomBadge)}" role="img">${BEDS_SVG}</span>` : ''}${isMe ? ` <span class="badge">${esc(t.you)}</span>` : ''}${isMe && !p.photo ? ` <button type="button" class="add-photo" data-photo="1">${esc(t.addPhoto)}</button>` : ''}</h3><p>${esc(p.region || '—')}</p></div>
         <div class="done ${p.done ? '' : 'zero'}" title="${esc(t.doneTitle2(p.done || 0))}" aria-label="${esc(t.doneTitle2(p.done || 0))}">
           <span class="done-n">${p.done || 0}</span><span class="done-l">${esc(t.doneLabel(p.done || 0))}</span>
         </div>
       </div>
       ${fu && !isMe ? `<div><span class="free-badge"><span class="dot" aria-hidden="true"></span>${esc(t.freeUntil(hhmm(fu)))}</span></div>` : ''}
       ${freeRow}
+      ${isMe ? `<div class="free-row room-row ${p.room ? 'on' : ''}">
+        <label class="switch"><input type="checkbox" data-room ${p.room ? 'checked' : ''}><span class="track" aria-hidden="true"></span>${BEDS_SVG}${esc(t.roomSwitch)}</label>
+      </div>` : ''}
       <div class="badges">${match}${p.tz && zoneDiffH(p.tz) !== 0 ? `<span class="badge tz">${esc(t.tzBadge(cityOf(p.tz), signedH(zoneDiffH(p.tz))))}</span>` : ''}${badges}</div>
       <div class="matrix" role="img" aria-label="${esc(aria)}">${matrix}</div>
       ${p.notes ? `<p class="notes">${esc(p.notes)}</p>` : ''}
@@ -1125,6 +1141,7 @@ function renderPeople() {
   }).join('');
 }
 
+const BEDS_SVG = '<svg class="beds" viewBox="0 0 32 20" aria-hidden="true" focusable="false"><g fill="currentColor"><rect x="1" y="3" width="2.2" height="15" rx="1"/><rect x="1" y="11" width="13" height="4" rx="1.2"/><rect x="12" y="13" width="2.2" height="5" rx="1"/><rect x="4.2" y="8" width="4.6" height="2.6" rx="1.3"/><rect x="17" y="3" width="2.2" height="15" rx="1"/><rect x="17" y="11" width="13.5" height="4" rx="1.2"/><rect x="28.3" y="13" width="2.2" height="5" rx="1"/><rect x="20.2" y="8" width="4.6" height="2.6" rx="1.3"/></g></svg>';
 const SESSION_MIN = 60;   // same as SESSION_MINUTES in the engine
 function renderSessions() {
   const t = T();
@@ -1556,6 +1573,18 @@ function applyOnline(list) {
 function applyNow(now) {
   state.people.forEach(p => { if (now[p.name]) p.freeUntil = now[p.name]; else delete p.freeUntil; });
 }
+async function setRoom(on) {
+  const p = meP(); if (!p) return;
+  if (!myKey()) return openLogin(T().needLogin);
+  const t = T(), before = p.room;
+  p.room = on; renderPeople();
+  document.querySelectorAll('[data-room]').forEach(x => { x.disabled = true; });
+  try {
+    const res = await call('setRoomShare', myKey(), on);
+    state.people.forEach(x => { x.room = !!res.rooms[x.name]; }); renderPeople();
+    toast(on ? (res.emailed ? t.roomOnToast(res.emailed) : t.roomOnToastQuiet) : t.roomOffToast);
+  } catch (err) { p.room = before; renderPeople(); toast(errMsg(err)); }
+}
 async function setFree(on) {
   const p = meP(); if (!p) return;
   const t = T(), mins = on ? (state.freeMins || 60) : 0;
@@ -1573,6 +1602,7 @@ async function setFree(on) {
 }
 document.addEventListener('change', (e) => {
   if (e.target.matches('[data-free]')) setFree(e.target.checked);
+  if (e.target.matches('[data-room]')) setRoom(e.target.checked);
   if (e.target.matches('[data-free-mins]')) {
     state.freeMins = Number(e.target.value);
     try { localStorage.setItem('se-free-mins', String(state.freeMins)); } catch (err) {}
@@ -1886,6 +1916,11 @@ function demo(fn, ...args) {
   if (fn === 'getNow') return { online: args[0] ? ['Anna Rossi', 'Luca Bianchi'] : [], now: args[0] ? Object.fromEntries(db.people.filter(p => p.freeUntil).map(p => [p.name, p.freeUntil])) : {} };
   if (fn === 'getData' && !db.people.some(p => p.key === args[0])) return { locked: true, today: db.today, formUrl: db.formUrl };
   if (fn === 'getData') return { ...JSON.parse(JSON.stringify(db)), online: ['Anna Rossi', 'Luca Bianchi'] };
+  if (fn === 'setRoomShare') {
+    const p = db.people.find(x => x.name === actor(args[0])); p.room = !!args[1];
+    const rooms = {}; db.people.forEach(x => { if (x.room) rooms[x.name] = true; });
+    return { rooms, emailed: args[1] ? db.people.length - 1 : 0 };
+  }
   if (fn === 'setFreeNow') {
     const p = db.people.find(x => x.name === actor(args[0]));
     p.freeUntil = args[1] ? new Date(Date.now() + args[1] * 60000).toISOString() : '';

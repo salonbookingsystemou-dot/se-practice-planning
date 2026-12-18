@@ -11,6 +11,8 @@ const CONFIG = {
   RESPONSES_SHEET: '',      // leave empty to auto-detect the sheet with the form responses
   BOOKINGS_SHEET: 'Bookings',
   PHOTOS_SHEET: 'Photos',     // photos uploaded from the app (small JPEGs, one row per person)
+  ROOM_SHEET: 'Rooms',        // "available to share a hotel room" switches: one row per person
+  ROOM_MAIL_DAYS: 3,          // the group is emailed at most once every 3 days per person, however often the switch is turned on
   NOW_SHEET: 'Now',           // "free right now" switches: one row per person with the time it ends
   ZONES_SHEET: 'Zones',       // per person: time zone, dashboard language, reminders on/off
   FEEDBACK_SHEET: 'Feedback',  // post-session comments: one row per comment
@@ -41,7 +43,7 @@ const BOOKING_HEADERS = ['ID', 'Created', 'Proposed by', 'With', 'Date', 'Time',
    POST …/exec  body: {"fn": "...", "args": [...]}  (sent as text/plain to avoid CORS preflight) */
 
 const API = { getData: getData, createBooking: createBooking, confirmBooking: confirmBooking, cancelBooking: cancelBooking,
-              whoAmI: whoAmI, signIn: signIn, requestLink: requestLink, uploadPhoto: uploadPhoto, getNow: getNow, setFreeNow: setFreeNow,
+              whoAmI: whoAmI, signIn: signIn, requestLink: requestLink, uploadPhoto: uploadPhoto, getNow: getNow, setFreeNow: setFreeNow, setRoomShare: setRoomShare,
               setTimeZone: setTimeZone, setLanguage: setLanguage, leave: leave, setDigest: setDigest, status: status,
               getFeedback: getFeedback, addFeedback: addFeedback, deleteFeedback: deleteFeedback,
               getResources: getResources, addResource: addResource, deleteResource: deleteResource,
@@ -117,8 +119,10 @@ function getData(k) {
   const now = readNow_();
   const zones = readZones_();
   const done = sessionsDone_();
+  const rooms = readRooms_();
   people.forEach(function (p) {
     p.done = done[key_(p.name)] || 0;
+    if (rooms[p.name]) p.room = true;
     if (now[p.name]) p.freeUntil = now[p.name];
     if (zones[p.name] && zones[p.name] !== CONFIG.TIMEZONE) p.tz = zones[p.name];
   });
@@ -341,7 +345,7 @@ function nameOf_(v) {
   const p = peopleIndex_().byEmail[key_(v)];
   return p ? p.name : 'Ex studente';   // never show an email address to the page
 }
-const ID_COLS_ = { Bookings: [2, 3, 9, 18], Feedback: [2], Risorse: [1], Zones: [0], Now: [0] };
+const ID_COLS_ = { Bookings: [2, 3, 9, 18], Feedback: [2], Risorse: [1], Zones: [0], Now: [0], Rooms: [0] };
 const ID_LIST_COLS_ = { Bookings: [10] };
 function vals_(sheet) {
   const values = sheet.getDataRange().getValues();
@@ -493,6 +497,82 @@ function getNow(k) {
   const p = k ? personByKey_(k) : null;
   if (p) touch_(p);   // the page calls this every minute: it doubles as "I'm still here"
   return { now: p ? readNow_() : {}, online: p ? readOnline_(readPeople_()) : [], signedIn: !!p, serverTime: new Date().toISOString() };
+}
+
+/* ---------- Hotel room sharing ----------
+   A switch on one's own card: "available to share a hotel room for the next in-person module". Shown as a twin-beds
+   icon on the card; turning it on emails the rest of the group (reply goes to that person), at most every few days. */
+function roomsSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(CONFIG.ROOM_SHEET);
+  if (!sheet) {
+    sheet = ss.insertSheet(CONFIG.ROOM_SHEET);
+    sheet.getRange(1, 1, 1, 3).setValues([['Name', 'Available', 'Since']]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function readRooms_() {
+  const out = {};
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CONFIG.ROOM_SHEET);
+  if (!sheet) return out;
+  vals_(sheet).slice(1).forEach(function (r) { if (r[0] && String(r[1]) === 'yes') out[String(r[0])] = true; });
+  return out;
+}
+
+function setRoomShare(k, on) {
+  const p = actor_(k);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  var turnedOn = false;
+  try {
+    const sheet = roomsSheet_();
+    const values = vals_(sheet);
+    var row = -1;
+    for (var i = 1; i < values.length; i++) { if (key_(values[i][0]) === key_(p.name)) { row = i + 1; break; } }
+    const was = row > 0 && String(values[row - 1][1]) === 'yes';
+    if (row > 0) sheet.getRange(row, 2, 1, 2).setValues([[on ? 'yes' : '', on ? new Date() : '']]);
+    else if (on) sheet.appendRow([ref_(p.name), 'yes', new Date()]);
+    turnedOn = on && !was;
+  } finally { lock.releaseLock(); }
+  var emailed = 0;
+  if (turnedOn) try { emailed = notifyRoom_(p); } catch (e) { console.error('Room emails not sent: ' + e); }
+  return { rooms: readRooms_(), emailed: emailed };
+}
+
+const ROOM_MAIL = {
+  it: { subject: function (v) { return v.first + ' cerca qualcuno con cui condividere la camera in hotel'; },
+        lead: function (v) { return v.name + ' è disponibile a condividere la camera in hotel per il prossimo modulo in presenza.'; },
+        action: function (v) { return 'Se ti interessa, rispondi a questa email: arriva direttamente a ' + v.first + '.'; },
+        button: 'Apri l\'app' },
+  en: { subject: function (v) { return v.first + ' is looking for someone to share a hotel room with'; },
+        lead: function (v) { return v.name + ' is available to share a hotel room for the next in-person module.'; },
+        action: function (v) { return 'If you are interested, reply to this email: it goes straight to ' + v.first + '.'; },
+        button: 'Open the app' },
+};
+
+function notifyRoom_(me) {
+  if (!CONFIG.SEND_EMAILS) return 0;
+  const props = PropertiesService.getScriptProperties(), pk = 'ROOM_MAIL_' + personKey_(me.name);
+  const last = Number(props.getProperty(pk) || 0);
+  if (Date.now() - last < CONFIG.ROOM_MAIL_DAYS * 86400000) return 0;   // already announced recently
+  props.setProperty(pk, String(Date.now()));
+  const people = readPeople_(), langs = readLangs_(), optOut = readOptOut_();
+  const first = String(me.name).split(/\s+/)[0];
+  var count = 0;
+  people.forEach(function (p) {
+    if (!p.email || key_(p.name) === key_(me.name) || optOut[p.name]) return;
+    if (MailApp.getRemainingDailyQuota() <= CONFIG.DIGEST_RESERVE) return;
+    const lang = ROOM_MAIL[langs[p.name]] ? langs[p.name] : 'it', m = ROOM_MAIL[lang], t = MAIL[lang];
+    const v = { name: me.name, first: first };
+    const url = personalUrl_(p.name);
+    const box = '<p style="margin:0 0 18px;font-size:15px;line-height:1.5">' + esc_(m.action(v)) + '</p>';
+    const html = mailFrame_(m.lead(v), box, url, m.button, t.footer);
+    const text = [m.lead(v), '', m.action(v), '', url, '', '—', t.footer].join('\n');
+    try { if (sendLogged_('room', p.name, p.email, m.subject(v), text, replyOpts_(html, me.email || ''), '')) count++; } catch (e) { /* logged */ }
+  });
+  return count;
 }
 
 /* ---------- Who is connected ----------

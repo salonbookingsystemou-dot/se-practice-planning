@@ -203,6 +203,12 @@ e due studenti con lo stesso nome restano distinti. I vecchi link personali cont
 Se in una cella resta un nome (scritto prima del passaggio), viene ancora riconosciuto finché corrisponde a uno studente.
 Conversione una tantum dei fogli: esito in `status` → idsMigration (elenca anche i nomi non riconosciuti).
 
+## Camera in hotel da condividere
+Sulla propria scheda c'è lo switch «Disponibile a condividere la camera in hotel» (per il prossimo modulo in presenza).
+Quando è attivo, sulla scheda compare l'icona con due letti. Attivandolo, gli altri studenti ricevono un'email
+(rispondendo si scrive direttamente a chi l'ha attivato); al massimo una volta ogni 3 giorni per persona, e non a chi ha
+disattivato le email di gruppo. Foglio «Rooms» (email, Available = yes, Since); nel Mail log il tipo è «room».
+
 ## Knowledge base
 Tab **Knowledge base**, visibile solo agli studenti che hanno fatto l'accesso: appunti, articoli, video, libri, esercizi
 condivisi dal gruppo, con ricerca e filtro per tipo. Tutti leggono e aggiungono; ognuno può eliminare solo le proprie risorse.
