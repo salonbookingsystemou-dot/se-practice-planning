@@ -12,7 +12,8 @@ const CONFIG = {
   BOOKINGS_SHEET: 'Bookings',
   PHOTOS_SHEET: 'Photos',     // photos uploaded from the app (small JPEGs, one row per person)
   ROOM_SHEET: 'Rooms',        // "available to share a hotel room" switches: one row per person
-  ROOM_MAIL_DAYS: 3,          // the group is emailed at most once every 3 days per person, however often the switch is turned on
+  ROOM_MAIL_DAYS: 3,
+  FREE_MAIL_HOURS: 6,         // "free now" emails to the group: at most once every 6 hours per person          // the group is emailed at most once every 3 days per person, however often the switch is turned on
   NOW_SHEET: 'Now',           // "free right now" switches: one row per person with the time it ends
   ZONES_SHEET: 'Zones',       // per person: time zone, dashboard language, reminders on/off
   FEEDBACK_SHEET: 'Feedback',  // post-session comments: one row per comment
@@ -629,8 +630,10 @@ function setFreeNow(k, minutes) {
     for (var i = 1; i < values.length; i++) { if (key_(values[i][0]) === key_(p.name)) { row = i + 1; break; } }
     if (row > 0) sheet.getRange(row, 2).setValue(until);
     else if (until) sheet.appendRow([ref_(p.name), until]);
-    if (until) try { notifyFreeNow_(p, until); } catch (e) { console.error('Free-now email not sent: ' + e); }
-    return getNow(k);
+    var emailed = 0;
+    if (until) try { emailed = notifyFreeNow_(p, until); } catch (e) { console.error('Free-now email not sent: ' + e); }
+    const out = getNow(k); out.emailed = emailed;
+    return out;
   } finally {
     lock.releaseLock();
   }
@@ -638,12 +641,14 @@ function setFreeNow(k, minutes) {
 
 /* Two or more people free right now: each pair is told once per free window, by email (reply goes to the other person) */
 const FREE_MAIL = {
-  it: { subject: function (v) { return v.others + (v.many ? ' sono disponibili' : ' è disponibile') + ' ora per una sessione di pratica'; },
-        lead: function (v) { return 'In questo momento ' + v.others + (v.many ? ' sono disponibili' : ' è disponibile') + ' per una sessione di pratica, come te (ancora circa ' + v.mins + ' minuti). Rispondi a questa email, scrivi su WhatsApp o proponi una sessione dall\'app.'; },
-        button: 'Apri l\'app' },
-  en: { subject: function (v) { return v.others + (v.many ? ' are' : ' is') + ' free now for a practice session'; },
-        lead: function (v) { return 'Right now ' + v.others + (v.many ? ' are' : ' is') + ' free for a practice session, like you (for about ' + v.mins + ' more minutes). Reply to this email, message on WhatsApp or propose a session in the app.'; },
-        button: 'Open the app' },
+  it: { subject: function (v) { return v.first + ' è disponibile ora per una sessione di pratica'; },
+        lead: function (v) { return v.name + ' è disponibile adesso per una sessione di pratica, fino alle ' + v.until + '.'; },
+        action: function (v) { return 'Se anche tu hai tempo, proponi una sessione dall\'app oppure rispondi a questa email: arriva direttamente a ' + v.first + '.'; },
+        button: 'Proponi una sessione adesso' },
+  en: { subject: function (v) { return v.first + ' is free now for a practice session'; },
+        lead: function (v) { return v.name + ' is free right now for a practice session, until ' + v.until + '.'; },
+        action: function (v) { return 'If you have time too, propose a session in the app or reply to this email: it goes straight to ' + v.first + '.'; },
+        button: 'Propose a session now' },
 };
 
 function joinNames_(list, lang) {
@@ -651,43 +656,34 @@ function joinNames_(list, lang) {
   return list.length < 2 ? (list[0] || '') : list.slice(0, -1).join(', ') + and + list[list.length - 1];
 }
 
-/* Every 15 minutes: pairs already free together that nobody told yet (e.g. both switched on before this existed) */
-function sweepFreeNow_() {
-  const free = readNow_();
-  var n = 0;
-  Object.keys(free).forEach(function (name) { try { n += notifyFreeNow_({ name: name }, new Date(free[name])) || 0; } catch (e) { console.error(e); } });
-  return n;
-}
+/* Kept for the scheduler: everyone is now told at the moment someone switches on, so there is nothing left to sweep */
+function sweepFreeNow_() { return 0; }
 
+/* Someone switched on "free now": email the whole group at once (reply goes to that person).
+   At most once every FREE_MAIL_HOURS per person, however often the switch is turned on; not to who opted out of group emails. */
 function notifyFreeNow_(me, until) {
-  if (!CONFIG.SEND_EMAILS) return;
-  const free = readNow_(), cache = CacheService.getScriptCache(), now = Date.now();
-  const people = readPeople_(), langs = readLangs_();
-  const person = function (n) { return people.find(function (x) { return key_(x.name) === key_(n); }) || { name: n }; };
-  const first = function (n) { return String(n).split(/\s+/)[0]; };
-  const fresh = [];   // others free now whom I have not been paired with in this window
-  Object.keys(free).forEach(function (name) {
-    if (key_(name) === key_(me.name)) return;
-    const end = Math.min(until.getTime(), new Date(free[name]).getTime());
-    if (end <= now) return;
-    const pair = 'freepair_' + [personKey_(me.name), personKey_(name)].sort().join('_');
-    if (cache.get(pair)) return;
-    cache.put(pair, '1', Math.max(60, Math.min(21600, Math.round((end - now) / 1000))));
-    fresh.push({ name: name, mins: Math.max(5, Math.round((end - now) / 60000)) });
+  if (!CONFIG.SEND_EMAILS) return 0;
+  const props = PropertiesService.getScriptProperties(), pk = 'FREE_MAIL_' + personKey_(me.name);
+  if (Date.now() - Number(props.getProperty(pk) || 0) < CONFIG.FREE_MAIL_HOURS * 3600000) return 0;
+  props.setProperty(pk, String(Date.now()));
+  const people = readPeople_(), langs = readLangs_(), zones = readZones_(), optOut = readOptOut_();
+  const meP = people.find(function (x) { return key_(x.name) === key_(me.name); }) || me;
+  const v0 = { name: meP.name, first: String(meP.name).split(/\s+/)[0] };
+  var count = 0;
+  people.forEach(function (p) {
+    if (!p.email || key_(p.name) === key_(meP.name) || optOut[p.name]) return;
+    if (MailApp.getRemainingDailyQuota() <= CONFIG.DIGEST_RESERVE) return;
+    const lang = FREE_MAIL[langs[p.name]] ? langs[p.name] : 'it', m = FREE_MAIL[lang], t = MAIL[lang];
+    // the end time in the reader's own time zone, with the part of the day ("13:30 (pranzo)")
+    const hhmm = Utilities.formatDate(until, zones[p.name] || CONFIG.TIMEZONE, 'HH:mm');
+    const v = { name: v0.name, first: v0.first, until: timeLabel_(hhmm, t.locale) };
+    const url = personalUrl_(p.name);
+    const box = '<p style="margin:0 0 18px;font-size:15px;line-height:1.5">' + esc_(m.action(v)) + '</p>';
+    const html = mailFrame_(m.lead(v), box, url, m.button, t.footer);
+    const text = [m.lead(v), '', m.action(v), '', url, '', '—', t.footer].join('\n');
+    try { if (sendLogged_('freenow', p.name, p.email, m.subject(v), text, replyOpts_(html, meP.email || ''), '')) count++; } catch (e) { /* logged */ }
   });
-  if (!fresh.length) return 0;
-  const send = function (toName, others, mins, replyTo) {
-    const p = person(toName), l = MAIL[langs[toName]] ? langs[toName] : 'it', m = FREE_MAIL[l];
-    const v = { others: joinNames_(others.map(first), l), many: others.length > 1, mins: mins };
-    const url = personalUrl_(toName);
-    const html = mailFrame_(m.lead(v), '', url, m.button, MAIL[l].footer);
-    try { sendLogged_('freenow', p.name, p.email, m.subject(v), m.lead(v) + '\n\n' + url, replyOpts_(html, replyTo), ''); } catch (e) { /* logged */ }
-  };
-  // to me: everyone newly matched; to each of them: just me
-  send(me.name, fresh.map(function (f) { return f.name; }), Math.max.apply(null, fresh.map(function (f) { return f.mins; })),
-       fresh.length === 1 ? person(fresh[0].name).email : '');
-  fresh.forEach(function (f) { send(f.name, [me.name], f.mins, person(me.name).email); });
-  return fresh.length;
+  return count;
 }
 
 function readNow_() {

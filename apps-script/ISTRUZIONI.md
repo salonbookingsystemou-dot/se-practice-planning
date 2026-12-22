@@ -167,10 +167,11 @@ Il primo che clicca diventa l'osservatore, senza approvazione: la coppia riceve 
 all'evento del calendario (con il link Meet). Può ritirarsi prima dell'inizio, con un'altra email alla coppia.
 Un osservatore per sessione; può scrivere nel Feedback della sessione. Colonne «Observer allowed» e «Observer» nel foglio Bookings.
 
-## «Ora sono libero»: email quando due persone coincidono
-Quando qualcuno attiva «Ora sono libero» e c'è già almeno un'altra persona libera, entrambe ricevono un'email
-(«Franco è disponibile ora per una sessione di pratica»); rispondendo all'email si scrive direttamente all'altra persona.
-Ogni coppia viene avvisata una sola volta per finestra di disponibilità. Nel Mail log il tipo è «freenow».
+## «Ora sono libero»: email a tutto il gruppo
+Quando qualcuno attiva «Ora sono libero», tutti gli altri ricevono subito un'email («Franco è disponibile ora per una
+sessione di pratica», con l'orario di fine nel fuso di chi legge e il bottone «Proponi una sessione adesso»);
+rispondendo si scrive direttamente a lui. Al massimo una volta ogni 6 ore per persona (FREE_MAIL_HOURS), non a chi
+ha disattivato le email di gruppo, e solo finché resta un margine sulla quota giornaliera di Gmail. Nel Mail log: «freenow».
 
 ## Calendario dedicato «SE Practice Partners»
 Gli eventi delle sessioni non stanno più nel calendario principale del proprietario dello script, ma in un calendario

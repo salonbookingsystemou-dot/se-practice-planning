@@ -604,7 +604,7 @@ const STR = {
     busyStep1: 'Salvo la proposta…', busyStep2: 'Avviso i partecipanti via email…', busyStep3: 'Quasi fatto, ancora un istante…',
     busyMeet: 'Creo l\'evento e il link Google Meet…',
     proposeNow: 'Proponi adesso', signInToPropose: 'Accedi per proporre',
-    nowNeedsLogin: 'Chi è libero adesso lo vedono solo i compagni che hanno fatto l\'accesso.', freeOnToast: (t) => `Gli altri ti vedono libero/a fino alle ${t}.`, freeOffToast: 'Non risulti più libero/a.',
+    nowNeedsLogin: 'Chi è libero adesso lo vedono solo i compagni che hanno fatto l\'accesso.', freeOnToast: (t) => `Gli altri ti vedono libero/a fino alle ${t}.`, freeOffToast: 'Non risulti più libero/a.', freeOnMailed: (t, n) => `Gli altri ti vedono libero/a fino alle ${t}: abbiamo avvisato via email ${n} compagni.`,
     previewSent: 'Email di prova inviata al tuo indirizzo.',
     roomSwitch: 'Disponibile a condividere la camera in hotel', roomBadge: 'Disponibile a condividere la camera in hotel per il prossimo modulo in presenza',
     roomOnToast: (n) => `Fatto: abbiamo avvisato via email ${n} compagni. Chi è interessato ti risponde direttamente.`,
@@ -732,7 +732,7 @@ const STR = {
     busyStep1: 'Saving the proposal…', busyStep2: 'Emailing the participants…', busyStep3: 'Almost done, one moment…',
     busyMeet: 'Creating the event and the Google Meet link…',
     proposeNow: 'Propose now', signInToPropose: 'Sign in to propose',
-    nowNeedsLogin: 'Only signed-in classmates can see who is free right now.', freeOnToast: (t) => `Others see you as free until ${t}.`, freeOffToast: 'You no longer show as free.',
+    nowNeedsLogin: 'Only signed-in classmates can see who is free right now.', freeOnToast: (t) => `Others see you as free until ${t}.`, freeOffToast: 'You no longer show as free.', freeOnMailed: (t, n) => `Others see you as free until ${t}: we emailed ${n} classmates.`,
     previewSent: 'Test email sent to your address.',
     roomSwitch: 'Available to share a hotel room', roomBadge: 'Available to share a hotel room for the next in-person module',
     roomOnToast: (n) => `Done: we emailed ${n} classmates. Anyone interested will reply to you directly.`,
@@ -1599,7 +1599,8 @@ async function setFree(on) {
     document.querySelectorAll('.free-row').forEach(x => x.classList.add('is-saving'));
     const res = await call('setFreeNow', myKey(), mins);
     applyNow(res.now); renderPeople();
-    toast(on ? t.freeOnToast(hhmm(new Date(meP().freeUntil))) : t.freeOffToast);
+    const till = on ? hhmm(new Date(meP().freeUntil)) : '';
+    toast(on ? (res.emailed ? t.freeOnMailed(till, res.emailed) : t.freeOnToast(till)) : t.freeOffToast);
   } catch (err) { p.freeUntil = before; renderPeople(); toast(errMsg(err)); }
 }
 document.addEventListener('change', (e) => {
