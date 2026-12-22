@@ -45,6 +45,8 @@ const BOOKING_HEADERS = ['ID', 'Created', 'Proposed by', 'With', 'Date', 'Time',
 
 const API = { getData: getData, createBooking: createBooking, confirmBooking: confirmBooking, cancelBooking: cancelBooking,
               whoAmI: whoAmI, signIn: signIn, requestLink: requestLink, uploadPhoto: uploadPhoto, getNow: getNow, setFreeNow: setFreeNow, setRoomShare: setRoomShare, previewMail: previewMail,
+              // runs now what the 15-minute run would do anyway (each person is announced at most once every few hours)
+              freeSweep: function () { return { announced: sweepFreeNow_() }; },
               setTimeZone: setTimeZone, setLanguage: setLanguage, leave: leave, setDigest: setDigest, status: status,
               getFeedback: getFeedback, addFeedback: addFeedback, deleteFeedback: deleteFeedback,
               getResources: getResources, addResource: addResource, deleteResource: deleteResource,
