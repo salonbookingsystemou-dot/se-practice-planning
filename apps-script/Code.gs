@@ -656,8 +656,18 @@ function joinNames_(list, lang) {
   return list.length < 2 ? (list[0] || '') : list.slice(0, -1).join(', ') + and + list[list.length - 1];
 }
 
-/* Kept for the scheduler: everyone is now told at the moment someone switches on, so there is nothing left to sweep */
-function sweepFreeNow_() { return 0; }
+/* Every 15 minutes: anyone free right now whose email to the group hasn't gone out yet (switched on before this
+   existed, or the daily quota was short): announce them now. notifyFreeNow_ keeps it to once every few hours per person. */
+function sweepFreeNow_() {
+  const free = readNow_(), now = Date.now();
+  var n = 0;
+  Object.keys(free).forEach(function (name) {
+    const until = new Date(free[name]);
+    if (until.getTime() - now < 15 * 60000) return;   // about to end: not worth an email
+    try { n += notifyFreeNow_({ name: name }, until) || 0; } catch (e) { console.error(e); }
+  });
+  return n;
+}
 
 /* Someone switched on "free now": email the whole group at once (reply goes to that person).
    At most once every FREE_MAIL_HOURS per person, however often the switch is turned on; not to who opted out of group emails. */
